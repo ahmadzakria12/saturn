@@ -1,1 +1,1496 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hand Gesture Particle Playground</title>
+  <meta name="description" content="Real-time 3D particle playground controlled by hand gestures." />
 
+  <!-- Three.js (ESM) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <!-- MediaPipe Hands (lightweight hand pose) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.min.js"></script>
+
+  <style>
+    :root{
+      --bg0: #0b0e14;
+      --bg1: #0f1624;
+      --panel: rgba(255,255,255,0.08);
+      --panel2: rgba(255,255,255,0.06);
+      --stroke: rgba(255,255,255,0.12);
+      --text: rgba(255,255,255,0.92);
+      --muted: rgba(255,255,255,0.68);
+      --shadow: 0 18px 50px rgba(0,0,0,0.45);
+      --shadow2: 0 10px 30px rgba(0,0,0,0.35);
+      --r: 18px;
+      --r2: 12px;
+      --accent: #7c5cff;
+    }
+
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      background: radial-gradient(1200px 800px at 20% 10%, #1b2440 0%, rgba(27,36,64,0) 55%),
+                  radial-gradient(900px 700px at 90% 20%, #1b3a2e 0%, rgba(27,58,46,0) 55%),
+                  linear-gradient(180deg, var(--bg0), var(--bg1));
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+
+    #stage {
+      position: absolute;
+      inset: 0;
+    }
+
+    canvas { display:block; width: 100%; height: 100%; }
+
+    #ui {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+      pointer-events: none;
+    }
+
+    .panel {
+      pointer-events: auto;
+      background: linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.06));
+      border: 1px solid var(--stroke);
+      border-radius: var(--r);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    #controls {
+      padding: 14px;
+    }
+
+    .titleRow {
+      display:flex;
+      align-items:center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .brand {
+      display:flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 30% 30%, #ffffff, rgba(255,255,255,0) 55%),
+                  linear-gradient(135deg, var(--accent), #2de2e6);
+      box-shadow: 0 0 18px rgba(124,92,255,0.45);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--stroke);
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 12px;
+      cursor: pointer;
+      transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+      box-shadow: var(--shadow2);
+      user-select: none;
+    }
+
+    .btn:active { transform: translateY(1px) scale(0.995); }
+    .btn:hover { background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.20); }
+
+    .btn.small { padding: 8px 10px; font-size: 12px; border-radius: 10px; box-shadow: none; }
+
+    .row {
+      display:grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .subgrid {
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .label {
+      display:flex;
+      align-items:center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .control {
+      background: rgba(0,0,0,0.18);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: var(--r2);
+      padding: 10px;
+    }
+
+    .templateGrid {
+      display:grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+
+    .tpl {
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      height: 44px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.05);
+      cursor:pointer;
+      user-select:none;
+      transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+      font-size: 18px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+
+    .tpl:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.20); }
+    .tpl:active { transform: translateY(1px); }
+    .tpl[aria-pressed="true"] {
+      background: linear-gradient(135deg, rgba(124,92,255,0.35), rgba(45,226,230,0.18));
+      border-color: rgba(255,255,255,0.26);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .tog {
+      display:flex;
+      gap: 10px;
+      align-items:center;
+      justify-content: space-between;
+    }
+
+    .pill {
+      display:inline-flex;
+      gap: 6px;
+      align-items:center;
+      padding: 7px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.06);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    #statusBar {
+      pointer-events: auto;
+      align-self: start;
+      justify-self: end;
+      padding: 10px 12px;
+      display:flex;
+      align-items:center;
+      gap: 10px;
+    }
+
+    #statusText { font-size: 12px; color: var(--muted); }
+
+    #overlay {
+      position: absolute;
+      inset: 0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding: 20px;
+      background: radial-gradient(1200px 700px at 50% 20%, rgba(124,92,255,0.22), rgba(0,0,0,0.65));
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 5;
+    }
+
+    #overlay .card {
+      max-width: 720px;
+      width: 100%;
+      background: rgba(15,22,36,0.76);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+
+    #overlay h2 {
+      margin: 6px 0 8px;
+      font-size: 18px;
+      letter-spacing: 0.2px;
+    }
+
+    #overlay p {
+      margin: 10px 0;
+      color: var(--muted);
+      line-height: 1.45;
+      font-size: 13px;
+    }
+
+    .kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 12px;
+      padding: 2px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.06);
+      color: rgba(255,255,255,0.86);
+    }
+
+    #readme {
+      position: absolute;
+      left: 16px;
+      bottom: 16px;
+      width: min(520px, calc(100vw - 32px));
+      max-height: 38vh;
+      overflow: auto;
+      padding: 12px 14px;
+      pointer-events: auto;
+    }
+
+    #readme details {
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: rgba(0,0,0,0.16);
+      padding: 10px 12px;
+    }
+
+    #readme summary {
+      cursor:pointer;
+      user-select:none;
+      color: rgba(255,255,255,0.88);
+      font-weight: 600;
+      font-size: 13px;
+      list-style: none;
+    }
+    #readme summary::-webkit-details-marker { display:none; }
+
+    #readme .txt {
+      margin-top: 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    #readme ul { margin: 8px 0 10px 18px; }
+    #readme li { margin: 4px 0; }
+
+    .warn {
+      color: rgba(255,255,255,0.9);
+      background: rgba(255, 176, 59, 0.13);
+      border: 1px solid rgba(255, 176, 59, 0.26);
+      padding: 8px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      margin-top: 10px;
+    }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+
+    @media (max-width: 820px) {
+      #ui { grid-template-columns: 1fr; }
+      #statusBar { justify-self: start; }
+      .templateGrid { grid-template-columns: repeat(5, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage"></div>
+
+    <div id="ui">
+      <div id="controls" class="panel">
+        <div class="titleRow">
+          <div class="brand"><span class="dot"></span><span>Particle Playground</span></div>
+          <button id="btnShot" class="btn small" title="Save a PNG screenshot">Screenshot</button>
+        </div>
+
+        <div class="control">
+          <div class="label"><span>Templates</span><span class="pill" id="pillTpl">♥</span></div>
+          <div class="templateGrid" id="tplGrid" role="group" aria-label="Particle templates">
+            <button class="tpl" data-template="heart" aria-pressed="true" title="Heart">♥</button>
+            <button class="tpl" data-template="flower" aria-pressed="false" title="Flower">✿</button>
+            <button class="tpl" data-template="saturn" aria-pressed="false" title="Saturn">🪐</button>
+            <button class="tpl" data-template="buddha" aria-pressed="false" title="Buddha">☸</button>
+            <button class="tpl" data-template="fireworks" aria-pressed="false" title="Fireworks">✦</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="control">
+            <div class="label"><span>Colour</span><span class="pill"><span class="mono" id="hueLabel">h 280</span></span></div>
+            <input id="hue" type="range" min="0" max="360" step="1" value="280" />
+          </div>
+
+          <div class="subgrid">
+            <div class="control">
+              <div class="label"><span>Particles</span><span class="pill"><span class="mono" id="countLabel">12000</span></span></div>
+              <input id="count" type="range" min="2000" max="24000" step="500" value="12000" />
+            </div>
+            <div class="control">
+              <div class="label"><span>Size</span><span class="pill"><span class="mono" id="sizeLabel">3.2</span></span></div>
+              <input id="size" type="range" min="1" max="8" step="0.1" value="3.2" />
+            </div>
+          </div>
+
+          <div class="subgrid">
+            <div class="control">
+              <div class="label"><span>Motion noise</span><span class="pill"><span class="mono" id="noiseLabel">0.55</span></span></div>
+              <input id="noise" type="range" min="0" max="1.6" step="0.01" value="0.55" />
+            </div>
+            <div class="control">
+              <div class="label"><span>Spread</span><span class="pill"><span class="mono" id="spreadLabel">1.00</span></span></div>
+              <input id="spread" type="range" min="0.35" max="2.4" step="0.01" value="1.00" />
+            </div>
+          </div>
+
+          <div class="control">
+            <div class="tog">
+              <div>
+                <div style="font-weight:600; font-size:13px; color: rgba(255,255,255,0.9)">Camera gesture control</div>
+                <div style="font-size:12px; color: var(--muted); margin-top:2px">Open hands expand. Close hands contract. Move hands closer/farther changes scale.</div>
+              </div>
+              <button id="btnCam" class="btn small" title="Toggle camera gesture control">On</button>
+            </div>
+            <div class="warn" id="camHint" style="display:none;">Camera blocked/denied. Manual controls are active.</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="statusBar" class="panel">
+        <span class="pill" id="pillPerf">fps</span>
+        <span id="statusText">Initializing…</span>
+      </div>
+    </div>
+
+    <div id="readme" class="panel">
+      <details open>
+        <summary>How to use (gestures + fallbacks)</summary>
+        <div class="txt">
+          <div style="margin-bottom:8px;">This is a single-file Three.js particle playground with optional webcam hand control.</div>
+          <ul>
+            <li><b>Open / spread fingers</b> → particles expand & emit more.</li>
+            <li><b>Close hands (fists)</b> → particles contract.</li>
+            <li><b>Move hands closer/farther</b> → subtle global scale change.</li>
+            <li><b>Quick close (“snap”/fast fist)</b> → fireworks burst (template ✦ works best).</li>
+          </ul>
+          <div><b>Manual fallback:</b></div>
+          <ul>
+            <li>Drag on canvas: adjusts spread (up/down) and rotation (left/right).</li>
+            <li>Mouse wheel / trackpad: adjusts global scale.</li>
+            <li>Keyboard: <span class="kbd">C</span> toggle camera, <span class="kbd">Space</span> burst, <span class="kbd">T</span> next template.</li>
+          </ul>
+          <div><b>Performance tips:</b> lower <i>Particles</i> or <i>Size</i>, reduce <i>Motion noise</i>, or disable camera. Slow devices auto-reduce particle count (and resolution).</div>
+          <div style="margin-top:8px;"><b>Camera note:</b> browsers usually require <span class="mono">https</span> (or <span class="mono">localhost</span>) for webcam access.</div>
+          <div style="margin-top:10px;"><b>Model swap note:</b> gesture logic is in <span class="mono">computeGestureFromHands()</span>. To swap models, feed it equivalent landmarks and keep the thresholds near the top of that function.</div>
+        </div>
+      </details>
+    </div>
+
+    <div id="overlay">
+      <div class="card">
+        <div class="brand"><span class="dot"></span><span style="font-weight:800">Enable camera?</span></div>
+        <h2>Hand gestures control the particles</h2>
+        <p>
+          If you allow the webcam, the scene reacts to both-hand openness (spread vs fist) and the distance between your hands.
+          If you deny permission, everything still works with mouse/touch.
+        </p>
+        <div style="display:flex; gap:10px; flex-wrap: wrap; margin-top: 12px;">
+          <button id="btnAllow" class="btn">Allow camera</button>
+          <button id="btnDeny" class="btn">No thanks (manual)</button>
+        </div>
+        <p style="margin-top: 12px;">
+          Privacy: video stays in your browser (no uploads).
+        </p>
+      </div>
+    </div>
+
+    <!-- hidden video for MediaPipe -->
+    <video id="video" playsinline style="display:none;"></video>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // ------------------------------------------------------------
+    // Production-ish structure
+    // ------------------------------------------------------------
+
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smooth01 = (x) => x * x * (3 - 2 * x);
+
+    function hslToRgb(h, s, l) {
+      // h: 0..360, s/l: 0..1
+      h = ((h % 360) + 360) % 360;
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const hp = h / 60;
+      const x = c * (1 - Math.abs((hp % 2) - 1));
+      let r1 = 0, g1 = 0, b1 = 0;
+      if (hp >= 0 && hp < 1) [r1,g1,b1] = [c,x,0];
+      else if (hp < 2) [r1,g1,b1] = [x,c,0];
+      else if (hp < 3) [r1,g1,b1] = [0,c,x];
+      else if (hp < 4) [r1,g1,b1] = [0,x,c];
+      else if (hp < 5) [r1,g1,b1] = [x,0,c];
+      else [r1,g1,b1] = [c,0,x];
+      const m = l - c / 2;
+      return [r1 + m, g1 + m, b1 + m];
+    }
+
+    // ------------------------------------------------------------
+    // Global state
+    // ------------------------------------------------------------
+
+    const state = {
+      // UI parameters
+      template: 'heart',
+      hue: 280,
+      particleCount: 12000,
+      pointSize: 3.2,
+      noiseStrength: 0.55,
+      spreadManual: 1.0,
+      camEnabled: true,
+
+      // live targets (gesture/manual blend)
+      spreadTarget: 1.0,
+      scaleTarget: 1.0,
+      spreadSmoothed: 1.0,
+      scaleSmoothed: 1.0,
+
+      // interactivity
+      rotY: 0,
+      rotX: -0.15,
+      isDragging: false,
+      pointers: new Map(),
+      pinch: { active: false, d0: 0, scale0: 1.0 },
+      dragStart: {x:0, y:0},
+      dragBase: {rotY:0, spread:1.0},
+
+      // performance
+      fps: 60,
+      perfTier: 'auto',
+      autoDownshiftCooldown: 0,
+
+      // fireworks
+      bursts: [],
+
+      // hand tracking
+      handsReady: false,
+      cameraDenied: false,
+      lastGestureTS: performance.now(),
+      gesture: {
+        // smoothed
+        openness: 0.65,
+        handsDistance: 1.4,
+        closingSpeed: 0,
+        hasTwoHands: false
+      }
+    };
+
+    // ------------------------------------------------------------
+    // Three.js setup
+    // ------------------------------------------------------------
+
+    const stage = $('#stage');
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x0b0e14, 0.065);
+
+    const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.01, 250);
+    camera.position.set(0, 0, 7.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    stage.appendChild(renderer.domElement);
+
+    // Subtle background sparkle / bloom-ish feel via additive points
+    const material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uPointSize: { value: state.pointSize },
+        uGlobalScale: { value: 1.0 },
+        uNoise: { value: state.noiseStrength },
+        uColor: { value: new THREE.Color(1, 1, 1) },
+        uOpacity: { value: 0.92 }
+      },
+      vertexShader: /* glsl */`
+        precision highp float;
+        uniform float uTime;
+        uniform float uPointSize;
+        uniform float uGlobalScale;
+        uniform float uNoise;
+
+        attribute float aSeed;
+
+        varying float vA;
+
+        void main() {
+          vec3 p = position * uGlobalScale;
+
+          // Organic micro-motion (GPU-side) – fast and cheap.
+          float t = uTime;
+          vec3 wobble = vec3(
+            sin(t * 0.90 + aSeed * 6.13),
+            cos(t * 1.05 + aSeed * 4.71),
+            sin(t * 1.27 + aSeed * 5.33)
+          );
+          p += wobble * (0.18 * uNoise);
+
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+
+          float dist = max(0.001, -mv.z);
+          gl_PointSize = uPointSize * (220.0 / dist);
+          gl_PointSize = clamp(gl_PointSize, 1.0, 64.0);
+
+          // Fade slightly with depth
+          vA = clamp(1.0 - (dist / 38.0), 0.25, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying float vA;
+
+        void main() {
+          vec2 uv = gl_PointCoord - vec2(0.5);
+          float d = length(uv);
+
+          // Soft disc with a brighter core.
+          float a = smoothstep(0.52, 0.18, d);
+          float core = smoothstep(0.22, 0.0, d);
+
+          vec3 col = uColor;
+          col += col * (0.45 * core);
+
+          gl_FragColor = vec4(col, a * uOpacity * vA);
+        }
+      `
+    });
+
+    let points = null;
+    let geometry = null;
+
+    // Simulation buffers
+    let pos = null;      // Float32Array
+    let vel = null;      // Float32Array
+    let seed = null;     // Float32Array
+    let anchorA = null;  // Float32Array (current template anchors)
+    let anchorB = null;  // Float32Array (target template anchors)
+
+    const morph = {
+      t: 1,
+      speed: 1.35, // seconds-ish
+      active: false
+    };
+
+    function buildParticles(count) {
+      if (points) {
+        scene.remove(points);
+        geometry?.dispose?.();
+      }
+
+      geometry = new THREE.BufferGeometry();
+      pos = new Float32Array(count * 3);
+      vel = new Float32Array(count * 3);
+      seed = new Float32Array(count);
+
+      // Start as a compact cloud.
+      for (let i = 0; i < count; i++) {
+        const r = Math.pow(Math.random(), 1.7) * 0.85;
+        const th = Math.random() * Math.PI * 2;
+        const u = Math.random() * 2 - 1;
+        const s = Math.sqrt(1 - u * u);
+        const x = r * s * Math.cos(th);
+        const y = r * u;
+        const z = r * s * Math.sin(th);
+
+        pos[i * 3 + 0] = x;
+        pos[i * 3 + 1] = y;
+        pos[i * 3 + 2] = z;
+
+        vel[i * 3 + 0] = (Math.random() - 0.5) * 0.02;
+        vel[i * 3 + 1] = (Math.random() - 0.5) * 0.02;
+        vel[i * 3 + 2] = (Math.random() - 0.5) * 0.02;
+
+        seed[i] = Math.random();
+      }
+
+      anchorA = generateTemplatePoints(state.template, count);
+      anchorB = anchorA.slice(0);
+
+      geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+
+      points = new THREE.Points(geometry, material);
+      scene.add(points);
+    }
+
+    // ------------------------------------------------------------
+    // Template generators (hearts / flowers / saturn / buddha / fireworks)
+    // ------------------------------------------------------------
+
+    function generateTemplatePoints(name, count) {
+      switch (name) {
+        case 'heart': return genHeart(count);
+        case 'flower': return genFlower(count);
+        case 'saturn': return genSaturn(count);
+        case 'buddha': return genBuddha(count);
+        case 'fireworks': return genFireworksShape(count);
+        default: return genHeart(count);
+      }
+    }
+
+    // Heart: rejection sampling inside implicit heart.
+    // (x^2+y^2-1)^3 - x^2 y^3 <= 0
+    function genHeart(n) {
+      const out = new Float32Array(n * 3);
+      let k = 0;
+      let tries = 0;
+      while (k < n && tries < n * 60) {
+        tries++;
+        const x = (Math.random() * 2 - 1) * 1.35;
+        const y = (Math.random() * 2 - 1) * 1.45;
+        const a = x * x + y * y - 1;
+        const f = a * a * a - (x * x) * (y * y * y);
+        if (f <= 0) {
+          out[k * 3 + 0] = x * 0.95;
+          out[k * 3 + 1] = (y * 1.05) + 0.12;
+          out[k * 3 + 2] = (Math.random() * 2 - 1) * 0.18;
+          k++;
+        }
+      }
+      // Fill any remaining with a small blob
+      while (k < n) {
+        out[k * 3 + 0] = (Math.random() * 2 - 1) * 0.8;
+        out[k * 3 + 1] = (Math.random() * 2 - 1) * 0.8;
+        out[k * 3 + 2] = (Math.random() * 2 - 1) * 0.18;
+        k++;
+      }
+      return out;
+    }
+
+    // Flower: polar rose + filled petals.
+    function genFlower(n) {
+      const out = new Float32Array(n * 3);
+      const petals = 6;
+      for (let i = 0; i < n; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const rRose = 0.68 + 0.42 * Math.sin(petals * theta);
+        const r = Math.pow(Math.random(), 0.7) * rRose;
+        const x = r * Math.cos(theta);
+        const y = r * Math.sin(theta);
+        const z = (Math.random() * 2 - 1) * 0.16;
+
+        // Slight central bulge
+        const bulge = Math.exp(-r * 4.2) * 0.22;
+        out[i * 3 + 0] = x * 1.15;
+        out[i * 3 + 1] = y * 1.15;
+        out[i * 3 + 2] = z + bulge * (Math.random() * 2 - 1);
+      }
+      return out;
+    }
+
+    // Saturn: a small sphere + a flat ring.
+    function genSaturn(n) {
+      const out = new Float32Array(n * 3);
+      const ringRatio = 0.55;
+      const ringCount = Math.floor(n * ringRatio);
+      const planetCount = n - ringCount;
+
+      // Planet (sphere)
+      for (let i = 0; i < planetCount; i++) {
+        const u = Math.random() * 2 - 1;
+        const th = Math.random() * Math.PI * 2;
+        const s = Math.sqrt(1 - u * u);
+        const r = Math.pow(Math.random(), 0.85) * 0.62;
+        const x = r * s * Math.cos(th);
+        const y = r * u;
+        const z = r * s * Math.sin(th);
+        out[i * 3 + 0] = x;
+        out[i * 3 + 1] = y * 0.95;
+        out[i * 3 + 2] = z;
+      }
+
+      // Ring (torus-ish), slightly tilted
+      const tilt = -0.35;
+      const ct = Math.cos(tilt);
+      const st = Math.sin(tilt);
+
+      for (let j = 0; j < ringCount; j++) {
+        const i = planetCount + j;
+        const theta = Math.random() * Math.PI * 2;
+        const rr = lerp(0.92, 1.55, Math.pow(Math.random(), 0.75));
+        const thickness = (Math.random() * 2 - 1) * 0.06;
+
+        let x = rr * Math.cos(theta);
+        let z = rr * Math.sin(theta);
+        let y = thickness;
+
+        // rotate ring around x-axis
+        const y2 = y * ct - z * st;
+        const z2 = y * st + z * ct;
+
+        out[i * 3 + 0] = x;
+        out[i * 3 + 1] = y2;
+        out[i * 3 + 2] = z2;
+      }
+
+      return out;
+    }
+
+    // Buddha silhouette (approximation): union of simple implicit shapes.
+    // Intentionally lightweight and self-contained.
+    function genBuddha(n) {
+      const out = new Float32Array(n * 3);
+      let k = 0;
+      let tries = 0;
+
+      function insideBuddha(x, y) {
+        // Symmetric around x=0
+        const ax = Math.abs(x);
+
+        // Head (circle)
+        const head = ((x) ** 2 + (y - 0.78) ** 2) <= (0.26 ** 2);
+
+        // Halo (soft)
+        const halo = ((x) ** 2 + (y - 0.78) ** 2) <= (0.35 ** 2) && ((x) ** 2 + (y - 0.78) ** 2) >= (0.30 ** 2);
+
+        // Body (rounded torso)
+        const torso = (ax / 0.58) ** 2 + ((y - 0.25) / 0.70) ** 2 <= 1.0;
+
+        // Arms / shoulders (wider near top)
+        const shoulders = (ax / 0.78) ** 2 + ((y - 0.35) / 0.52) ** 2 <= 1.0 && y > -0.05;
+
+        // Base / lotus (flattened ellipse)
+        const base = (ax / 1.05) ** 2 + ((y + 0.65) / 0.35) ** 2 <= 1.0;
+
+        // Cut-outs to make seated pose
+        const cut1 = (ax / 0.35) ** 2 + ((y + 0.55) / 0.26) ** 2 <= 1.0;
+        const cut2 = (ax / 0.22) ** 2 + ((y + 0.20) / 0.28) ** 2 <= 1.0;
+
+        // Combine
+        const solid = head || torso || shoulders || base;
+        const seated = solid && !cut2;
+        const keep = seated && !(cut1 && y < -0.38);
+
+        // Add halo lightly by sometimes accepting it
+        if (halo && Math.random() < 0.25) return true;
+        return keep;
+      }
+
+      while (k < n && tries < n * 80) {
+        tries++;
+        const x = (Math.random() * 2 - 1) * 1.10;
+        const y = (Math.random() * 2 - 1) * 1.05;
+        if (insideBuddha(x, y)) {
+          out[k * 3 + 0] = x * 0.95;
+          out[k * 3 + 1] = y * 0.95;
+          out[k * 3 + 2] = (Math.random() * 2 - 1) * 0.14;
+          k++;
+        }
+      }
+
+      while (k < n) {
+        out[k * 3 + 0] = (Math.random() * 2 - 1) * 0.7;
+        out[k * 3 + 1] = (Math.random() * 2 - 1) * 0.7;
+        out[k * 3 + 2] = (Math.random() * 2 - 1) * 0.14;
+        k++;
+      }
+      return out;
+    }
+
+    // Fireworks template: neutral cluster that responds strongly to bursts.
+    function genFireworksShape(n) {
+      const out = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const r = Math.pow(Math.random(), 1.5) * 0.45;
+        const th = Math.random() * Math.PI * 2;
+        const u = Math.random() * 2 - 1;
+        const s = Math.sqrt(1 - u * u);
+        out[i * 3 + 0] = r * s * Math.cos(th);
+        out[i * 3 + 1] = r * u;
+        out[i * 3 + 2] = r * s * Math.sin(th);
+      }
+      return out;
+    }
+
+    function setTemplate(name) {
+      if (name === state.template) return;
+      state.template = name;
+      $('#pillTpl').textContent = ({ heart: '♥', flower: '✿', saturn: '🪐', buddha: '☸', fireworks: '✦' }[name] || '•');
+
+      const next = generateTemplatePoints(name, state.particleCount);
+      anchorB = next;
+      morph.t = 0;
+      morph.active = true;
+
+      // UI pressed state
+      $$('#tplGrid .tpl').forEach(btn => {
+        const pressed = btn.dataset.template === name;
+        btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      });
+    }
+
+    // ------------------------------------------------------------
+    // Gesture → particle parameter mapping
+    // ------------------------------------------------------------
+
+    function computeGestureFromHands(results) {
+      // MediaPipe Hands landmarks indices reference:
+      // 0 wrist
+      // 4 thumb_tip
+      // 8 index_tip
+      // 12 middle_tip
+      // 16 ring_tip
+      // 20 pinky_tip
+      // 5/9/13/17 are MCPs.
+      //
+      // Swap model note:
+      // If you replace MediaPipe, feed equivalent 21 landmarks per hand and keep these thresholds.
+
+      const now = performance.now();
+      const dt = Math.max(1/120, (now - state.lastGestureTS) / 1000);
+      state.lastGestureTS = now;
+
+      const hands = results?.multiHandLandmarks || [];
+      if (!hands.length) {
+        state.gesture.hasTwoHands = false;
+        // Gentle decay toward neutral when hands lost.
+        state.gesture.openness = lerp(state.gesture.openness, 0.62, 0.08);
+        state.gesture.handsDistance = lerp(state.gesture.handsDistance, 1.4, 0.06);
+        state.gesture.closingSpeed = lerp(state.gesture.closingSpeed, 0, 0.15);
+        return;
+      }
+
+      function palmCenter(lm) {
+        const ids = [0, 5, 9, 13, 17];
+        let x = 0, y = 0, z = 0;
+        for (const id of ids) {
+          x += lm[id].x;
+          y += lm[id].y;
+          z += lm[id].z;
+        }
+        return { x: x / ids.length, y: y / ids.length, z: z / ids.length };
+      }
+
+      function dist3(a, b) {
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const dz = (a.z - b.z);
+        return Math.sqrt(dx*dx + dy*dy + dz*dz);
+      }
+
+      function opennessMetric(lm) {
+        const palm = palmCenter(lm);
+        const handSize = Math.max(1e-5, dist3(lm[0], lm[9]));
+        const tips = [4, 8, 12, 16, 20];
+        let sum = 0;
+        for (const id of tips) sum += dist3(lm[id], palm);
+        const raw = (sum / tips.length) / handSize;
+        // Normalize into ~0..1
+        return clamp((raw - 0.55) / (1.15 - 0.55), 0, 1);
+      }
+
+      const oVals = hands.map(opennessMetric);
+      const openness = oVals.reduce((a,b)=>a+b, 0) / oVals.length;
+
+      // Two-hand distance (only if 2 hands detected)
+      let hd = state.gesture.handsDistance;
+      let hasTwo = hands.length >= 2;
+      if (hasTwo) {
+        const p0 = palmCenter(hands[0]);
+        const p1 = palmCenter(hands[1]);
+        // Normalize by approximate hand size (use wrist->middle MCP for each)
+        const s0 = Math.max(1e-5, dist3(hands[0][0], hands[0][9]));
+        const s1 = Math.max(1e-5, dist3(hands[1][0], hands[1][9]));
+        const handScale = (s0 + s1) * 0.5;
+        hd = dist3(p0, p1) / handScale;
+      }
+
+      // Closing speed (for fireworks burst trigger)
+      const prevOpen = state.gesture.openness;
+      const closingSpeed = (prevOpen - openness) / dt; // positive when closing quickly
+
+      // Low-latency smoothing (EMA)
+      const a = 0.26; // higher = snappier
+      state.gesture.openness = lerp(prevOpen, openness, a);
+      state.gesture.handsDistance = lerp(state.gesture.handsDistance, hd, 0.22);
+      state.gesture.closingSpeed = lerp(state.gesture.closingSpeed, closingSpeed, 0.30);
+      state.gesture.hasTwoHands = hasTwo;
+
+      // Gesture → targets
+      // Hands closing => contract.
+      // Hands opening/tension => expand.
+      // Move hands closer/farther => subtle scale.
+      const open01 = state.gesture.openness;
+      const spreadFromHands = lerp(0.55, 2.10, smooth01(open01));
+
+      // Subtle global scale from hand distance (only meaningful with 2 hands)
+      let scaleFromHands = 1.0;
+      if (state.gesture.hasTwoHands) {
+        // Typical range: ~0.9..2.8 depending on distance to camera.
+        scaleFromHands = clamp(lerp(0.90, 1.12, (state.gesture.handsDistance - 0.9) / (2.6 - 0.9)), 0.85, 1.15);
+      }
+
+      // Fireworks: quick closing motion triggers bursts.
+      // Tweak these thresholds for your camera/FOV.
+      const SNAP_SPEED = 2.8;   // openness units per second
+      const SNAP_OPEN_MAX = 0.55;
+      if (state.camEnabled && state.gesture.closingSpeed > SNAP_SPEED && open01 < SNAP_OPEN_MAX) {
+        triggerBurst();
+      }
+
+      state.spreadTarget = spreadFromHands;
+      // Only override global scale when we have a reliable 2-hand distance.
+      // This prevents single-hand tracking from constantly resetting manual wheel/pinch scaling.
+      if (state.gesture.hasTwoHands) state.scaleTarget = scaleFromHands;
+    }
+
+    // ------------------------------------------------------------
+    // Fireworks bursts
+    // ------------------------------------------------------------
+
+    function triggerBurst() {
+      const now = performance.now();
+      // Debounce
+      const last = state.bursts.length ? state.bursts[state.bursts.length - 1].t0 : -1e9;
+      if (now - last < 180) return;
+
+      // Burst origin in world-ish particle space.
+      const ox = (Math.random() * 2 - 1) * 0.7;
+      const oy = (Math.random() * 2 - 1) * 0.4 + 0.1;
+      const oz = (Math.random() * 2 - 1) * 0.6;
+
+      state.bursts.push({ t0: now, x: ox, y: oy, z: oz });
+      if (state.bursts.length > 8) state.bursts.shift();
+
+      // Give an instant kick to velocities (cheap “emission intensity”)
+      for (let i = 0; i < state.particleCount; i++) {
+        const ix = i * 3;
+        const px = pos[ix] - ox;
+        const py = pos[ix + 1] - oy;
+        const pz = pos[ix + 2] - oz;
+        const d = Math.sqrt(px*px + py*py + pz*pz) + 1e-4;
+        const w = Math.exp(-d * 2.2);
+        const kick = (0.06 + 0.10 * Math.random()) * w;
+        vel[ix]     += (px / d) * kick;
+        vel[ix + 1] += (py / d) * kick;
+        vel[ix + 2] += (pz / d) * kick;
+      }
+    }
+
+    // ------------------------------------------------------------
+    // Simulation loop
+    // ------------------------------------------------------------
+
+    const clock = new THREE.Clock();
+
+    function update(dt) {
+      // UI / gesture blend
+      const manualSpread = state.spreadManual;
+      const useCam = state.camEnabled && state.handsReady && !state.cameraDenied;
+
+      const spreadWanted = useCam ? state.spreadTarget : manualSpread;
+      const scaleWanted = state.scaleTarget; // manual scale uses wheel/pinch; 2-hand cam updates it
+
+      state.spreadSmoothed = lerp(state.spreadSmoothed, spreadWanted, 1 - Math.pow(0.001, dt));
+      state.scaleSmoothed  = lerp(state.scaleSmoothed,  scaleWanted,  1 - Math.pow(0.001, dt));
+
+      const spread = state.spreadSmoothed;
+      const open01 = useCam ? state.gesture.openness : clamp((spread - 0.55) / (2.10 - 0.55), 0, 1);
+
+      // Morph between templates
+      if (morph.active) {
+        morph.t = clamp(morph.t + dt / morph.speed, 0, 1);
+        if (morph.t >= 1) {
+          morph.active = false;
+          anchorA = anchorB.slice(0);
+        }
+      }
+      const m = morph.active ? smooth01(morph.t) : 1;
+
+      // Forces
+      const spring = lerp(7.9, 6.6, open01); // open hands => slightly looser, more “emission”
+      const damp = 0.90;           // velocity damping
+      const noise = state.noiseStrength;
+      const jitter = (0.65 + 1.05 * open01) * noise;
+      const centerPull = 0.35;     // keep cloud cohesive
+      const centerRepel = clamp((spread - 1.0) * 0.55, 0.0, 0.55); // gentle repulsion when expanded
+
+      // Fireworks impulse field
+      const now = performance.now();
+      const bursts = state.bursts;
+
+      // Update particles
+      for (let i = 0; i < state.particleCount; i++) {
+        const ix = i * 3;
+
+        // Desired anchor position = morph(anchorA, anchorB) * spread
+        const ax = lerp(anchorA[ix],     anchorB[ix],     m) * spread;
+        const ay = lerp(anchorA[ix + 1], anchorB[ix + 1], m) * spread;
+        const az = lerp(anchorA[ix + 2], anchorB[ix + 2], m) * spread;
+
+        const px = pos[ix];
+        const py = pos[ix + 1];
+        const pz = pos[ix + 2];
+
+        // Spring toward desired shape
+        let fx = (ax - px) * spring;
+        let fy = (ay - py) * spring;
+        let fz = (az - pz) * spring;
+
+        // Cohesion / subtle attraction to origin
+        fx += -px * centerPull;
+        fy += -py * centerPull;
+        fz += -pz * centerPull;
+
+        // Counter-force: expanded states push outward a bit
+        fx += px * centerRepel;
+        fy += py * centerRepel;
+        fz += pz * centerRepel;
+
+        // Cheap per-particle noise field (no simplex required)
+        const s = seed[i];
+        const t = material.uniforms.uTime.value;
+        fx += Math.sin(t * 1.10 + s * 13.1) * jitter;
+        fy += Math.cos(t * 1.25 + s * 17.7) * jitter;
+        fz += Math.sin(t * 0.95 + s * 11.3) * jitter;
+
+        // Fireworks bursts: expanding shock field near burst origin
+        for (let b = 0; b < bursts.length; b++) {
+          const age = (now - bursts[b].t0) / 1000;
+          if (age > 1.25) continue;
+          const bx = bursts[b].x;
+          const by = bursts[b].y;
+          const bz = bursts[b].z;
+          const dx = px - bx;
+          const dy = py - by;
+          const dz = pz - bz;
+          const d = Math.sqrt(dx*dx + dy*dy + dz*dz) + 1e-4;
+          const wave = Math.exp(-Math.pow((d - age * 2.2) * 1.8, 2));
+          const push = (2.1 * wave) / d;
+          fx += dx * push;
+          fy += dy * push;
+          fz += dz * push;
+        }
+
+        // Integrate
+        vel[ix]     = (vel[ix]     + fx * dt) * Math.pow(damp, dt * 60);
+        vel[ix + 1] = (vel[ix + 1] + fy * dt) * Math.pow(damp, dt * 60);
+        vel[ix + 2] = (vel[ix + 2] + fz * dt) * Math.pow(damp, dt * 60);
+
+        pos[ix]     += vel[ix]     * dt;
+        pos[ix + 1] += vel[ix + 1] * dt;
+        pos[ix + 2] += vel[ix + 2] * dt;
+      }
+
+      // Cleanup old bursts
+      state.bursts = bursts.filter(b => (now - b.t0) < 1400);
+
+      geometry.attributes.position.needsUpdate = true;
+
+      // Scene transform
+      points.rotation.y = state.rotY;
+      points.rotation.x = state.rotX;
+
+      material.uniforms.uGlobalScale.value = state.scaleSmoothed;
+      material.uniforms.uPointSize.value = state.pointSize;
+      material.uniforms.uNoise.value = state.noiseStrength;
+      material.uniforms.uOpacity.value = lerp(0.80, 0.97, open01);
+    }
+
+    function render() {
+      requestAnimationFrame(render);
+
+      const dt = Math.min(1/20, clock.getDelta());
+      material.uniforms.uTime.value += dt;
+
+      update(dt);
+      renderer.render(scene, camera);
+
+      tickPerf(dt);
+    }
+
+    // ------------------------------------------------------------
+    // Performance monitoring + auto fallback
+    // ------------------------------------------------------------
+
+    let perfAcc = 0;
+    let perfFrames = 0;
+    let perfWindow = 0;
+
+    function tickPerf(dt) {
+      perfAcc += dt;
+      perfFrames += 1;
+      perfWindow += dt;
+
+      if (perfWindow >= 0.5) {
+        const fps = perfFrames / perfAcc;
+        state.fps = fps;
+        $('#pillPerf').textContent = `${Math.round(fps)} fps`;
+
+        perfAcc = 0;
+        perfFrames = 0;
+        perfWindow = 0;
+
+        // Auto downshift if struggling
+        if (state.autoDownshiftCooldown > 0) state.autoDownshiftCooldown -= 0.5;
+
+        const tooSlow = fps < 45;
+        if (tooSlow && state.autoDownshiftCooldown <= 0) {
+          // Drop resolution first (fast win on mobile/hiDPI)
+          if (renderer.getPixelRatio() > 1) renderer.setPixelRatio(1);
+          const cur = state.particleCount;
+          const next = Math.max(2500, Math.floor(cur * 0.82 / 500) * 500);
+          if (next < cur) {
+            state.autoDownshiftCooldown = 3.5;
+            setParticleCount(next, /*fromAuto=*/true);
+          }
+        }
+
+        // If we recovered, restore pixel ratio (within reason)
+        if (!tooSlow && fps > 56) {
+          const pr = Math.min(2, window.devicePixelRatio || 1);
+          if (renderer.getPixelRatio() < pr) renderer.setPixelRatio(pr);
+        }
+      }
+    }
+
+    // ------------------------------------------------------------
+    // UI wiring
+    // ------------------------------------------------------------
+
+    function setStatus(msg) {
+      $('#statusText').textContent = msg;
+    }
+
+    function setHue(h) {
+      state.hue = h;
+      $('#hueLabel').textContent = `h ${Math.round(h)}`;
+      const [r,g,b] = hslToRgb(h, 0.95, 0.60);
+      material.uniforms.uColor.value.setRGB(r, g, b);
+    }
+
+    function setParticleCount(n, fromAuto = false) {
+      state.particleCount = n;
+      $('#countLabel').textContent = String(n);
+      $('#count').value = String(n);
+
+      // Rebuild with new buffers.
+      buildParticles(n);
+      // Re-apply template to keep coherent (anchors reset during rebuild)
+      setTemplate(state.template);
+
+      if (fromAuto) {
+        setStatus(`Auto-optimized: ${n} particles`);
+      }
+    }
+
+    function setPointSize(v) {
+      state.pointSize = v;
+      $('#sizeLabel').textContent = v.toFixed(1);
+    }
+
+    function setNoise(v) {
+      state.noiseStrength = v;
+      $('#noiseLabel').textContent = v.toFixed(2);
+    }
+
+    function setSpreadManual(v) {
+      state.spreadManual = v;
+      $('#spreadLabel').textContent = v.toFixed(2);
+    }
+
+    function setCamEnabled(on) {
+      state.camEnabled = on;
+      $('#btnCam').textContent = on ? 'On' : 'Off';
+      $('#btnCam').style.background = on ? 'rgba(124,92,255,0.22)' : 'rgba(255,255,255,0.06)';
+      $('#btnCam').style.borderColor = on ? 'rgba(124,92,255,0.35)' : 'rgba(255,255,255,0.12)';
+
+      if (on) {
+        if (state.cameraDenied) {
+          $('#camHint').style.display = 'block';
+        } else {
+          $('#camHint').style.display = 'none';
+        }
+      } else {
+        $('#camHint').style.display = 'none';
+      }
+
+      setStatus(on ? 'Camera control enabled' : 'Manual control enabled');
+    }
+
+    // Template buttons
+    $$('#tplGrid .tpl').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setTemplate(btn.dataset.template);
+        setStatus(`Template: ${btn.title}`);
+      });
+    });
+
+    // Sliders
+    $('#hue').addEventListener('input', (e) => setHue(Number(e.target.value)));
+    $('#count').addEventListener('input', (e) => setParticleCount(Number(e.target.value)));
+    $('#size').addEventListener('input', (e) => setPointSize(Number(e.target.value)));
+    $('#noise').addEventListener('input', (e) => setNoise(Number(e.target.value)));
+    $('#spread').addEventListener('input', (e) => setSpreadManual(Number(e.target.value)));
+
+    // Camera toggle
+    $('#btnCam').addEventListener('click', () => {
+      setCamEnabled(!state.camEnabled);
+      if (state.camEnabled) maybeStartHands();
+    });
+
+    // Screenshot
+    $('#btnShot').addEventListener('click', async () => {
+      try {
+        const canvas = renderer.domElement;
+        canvas.toBlob((blob) => {
+          if (!blob) return;
+          const a = document.createElement('a');
+          const url = URL.createObjectURL(blob);
+          a.href = url;
+          a.download = `particle-playground-${Date.now()}.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }, 'image/png');
+        setStatus('Saved screenshot');
+      } catch {
+        setStatus('Screenshot failed');
+      }
+    });
+
+    // Manual interaction on canvas
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      renderer.domElement.setPointerCapture(e.pointerId);
+
+      state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      // Two-finger pinch (mobile-friendly) => global scale
+      if (state.pointers.size === 2) {
+        const pts = Array.from(state.pointers.values());
+        const dx = pts[0].x - pts[1].x;
+        const dy = pts[0].y - pts[1].y;
+        state.pinch.active = true;
+        state.pinch.d0 = Math.max(1, Math.hypot(dx, dy));
+        state.pinch.scale0 = state.scaleTarget;
+        state.isDragging = false;
+        return;
+      }
+
+      state.pinch.active = false;
+      state.isDragging = true;
+      state.dragStart.x = e.clientX;
+      state.dragStart.y = e.clientY;
+      state.dragBase.rotY = state.rotY;
+      state.dragBase.spread = state.spreadManual;
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (!state.pointers.has(e.pointerId)) return;
+      state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (state.pinch.active && state.pointers.size === 2) {
+        const pts = Array.from(state.pointers.values());
+        const dx = pts[0].x - pts[1].x;
+        const dy = pts[0].y - pts[1].y;
+        const d = Math.max(1, Math.hypot(dx, dy));
+        const ratio = d / state.pinch.d0;
+        state.scaleTarget = clamp(state.pinch.scale0 * ratio, 0.72, 1.32);
+        return;
+      }
+
+      if (!state.isDragging) return;
+      const dx = (e.clientX - state.dragStart.x) / Math.max(1, window.innerWidth);
+      const dy = (e.clientY - state.dragStart.y) / Math.max(1, window.innerHeight);
+      state.rotY = state.dragBase.rotY + dx * 2.8;
+      setSpreadManual(clamp(state.dragBase.spread + (-dy) * 2.2, 0.35, 2.4));
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      try { renderer.domElement.releasePointerCapture(e.pointerId); } catch {}
+      state.pointers.delete(e.pointerId);
+      if (state.pointers.size < 2) state.pinch.active = false;
+      state.isDragging = false;
+    });
+
+    // Wheel for scale
+    renderer.domElement.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = Math.sign(e.deltaY);
+      state.scaleTarget = clamp(state.scaleTarget * (delta > 0 ? 0.965 : 1.035), 0.72, 1.32);
+    }, { passive: false });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyC') {
+        setCamEnabled(!state.camEnabled);
+        if (state.camEnabled) maybeStartHands();
+      }
+      if (e.code === 'Space') {
+        triggerBurst();
+      }
+      if (e.code === 'KeyT') {
+        const order = ['heart','flower','saturn','buddha','fireworks'];
+        const idx = order.indexOf(state.template);
+        setTemplate(order[(idx + 1) % order.length]);
+      }
+    });
+
+    // Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ------------------------------------------------------------
+    // MediaPipe Hands setup
+    // ------------------------------------------------------------
+
+    let hands = null;
+    let cam = null;
+
+    function showOverlay(show) {
+      $('#overlay').style.display = show ? 'flex' : 'none';
+    }
+
+    $('#btnAllow').addEventListener('click', async () => {
+      showOverlay(false);
+      state.camEnabled = true;
+      setCamEnabled(true);
+      await maybeStartHands(true);
+    });
+
+    $('#btnDeny').addEventListener('click', () => {
+      showOverlay(false);
+      state.cameraDenied = true;
+      setCamEnabled(false);
+      $('#camHint').style.display = 'block';
+      setStatus('Manual control (camera skipped)');
+    });
+
+    async function maybeStartHands(force = false) {
+      if (!state.camEnabled && !force) return;
+      if (state.cameraDenied) return;
+      if (state.handsReady) return;
+
+      setStatus('Requesting camera…');
+
+      try {
+        const videoEl = $('#video');
+
+        hands = new window.Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+          selfieMode: true,
+          modelComplexity: 0, // faster (lightweight)
+          maxNumHands: 2,
+          minDetectionConfidence: 0.6,
+          minTrackingConfidence: 0.5
+        });
+
+        hands.onResults((results) => {
+          // Compute gesture metrics and update targets.
+          computeGestureFromHands(results);
+        });
+
+        cam = new window.Camera(videoEl, {
+          onFrame: async () => {
+            // Keep latency low: send the latest frame.
+            if (hands) await hands.send({ image: videoEl });
+          },
+          width: 640,
+          height: 480
+        });
+
+        await cam.start();
+
+        state.handsReady = true;
+        $('#camHint').style.display = 'none';
+        setStatus('Camera active — show both hands');
+      } catch (err) {
+        state.cameraDenied = true;
+        state.handsReady = false;
+        $('#camHint').style.display = 'block';
+        setCamEnabled(false);
+        setStatus('Camera denied/blocked — using manual controls');
+      }
+    }
+
+    // ------------------------------------------------------------
+    // Boot
+    // ------------------------------------------------------------
+
+    function boot() {
+      // Initial uniforms
+      setHue(state.hue);
+
+      // Build
+      buildParticles(state.particleCount);
+
+      // Seed UI labels
+      $('#countLabel').textContent = String(state.particleCount);
+      $('#sizeLabel').textContent = state.pointSize.toFixed(1);
+      $('#noiseLabel').textContent = state.noiseStrength.toFixed(2);
+      $('#spreadLabel').textContent = state.spreadManual.toFixed(2);
+      $('#pillTpl').textContent = '♥';
+
+      // Start rendering
+      setStatus('Ready — drag to interact');
+      render();
+
+      // Ask for camera with a friendly overlay (graceful UX)
+      showOverlay(true);
+    }
+
+    boot();
+  </script>
+</body>
+</html>
